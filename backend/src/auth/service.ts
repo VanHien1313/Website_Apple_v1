@@ -1,3 +1,4 @@
+import { enqueueMail } from '../email/outbox.ts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { lockTransaction, type Database, type SqlClient } from '../db/database.ts';
 import type { SocialIdentity, SocialProvider } from './social-provider.ts';
@@ -51,8 +52,11 @@ export function createAuthService(db: Database) {
       if (!validPassword(input.password) || !fullName || fullName.length > 120 || email.length > 254 || email.endsWith(internalSocialEmailSuffix) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^(0|\+84)\d{9}$/.test(phone)) throw new ApiError(422, 'INVALID_INPUT', 'Kiểm tra họ tên, email, số điện thoại và mật khẩu 8–128 ký tự, có ít nhất 1 chữ in hoa và 1 ký tự đặc biệt.');
       const hash = await hashPassword(input.password);
       try {
-        const account = (await db.query<Account>('INSERT INTO customers(id,email,full_name,phone,password_hash,shipping_address) OUTPUT INSERTED.* VALUES (@arg1,@arg2,@arg3,@arg4,@arg5,@arg6)', [randomUUID(),email,fullName,phone,hash,JSON.stringify(shippingAddress)])).rows[0]!;
-        return profile(account, 'customer');
+        return await db.transaction(async tx => {
+          const account = (await tx.query<Account>('INSERT INTO customers(id,email,full_name,phone,password_hash,shipping_address) OUTPUT INSERTED.* VALUES (@arg1,@arg2,@arg3,@arg4,@arg5,@arg6)', [randomUUID(),email,fullName,phone,hash,JSON.stringify(shippingAddress)])).rows[0]!;
+          await enqueueMail(tx, `welcome:${account.id}`, email, 'welcome', { name: fullName });
+          return profile(account, 'customer');
+        });
       } catch (error) { if ([2601,2627].includes((error as { number?: number }).number ?? 0)) throw new ApiError(409, 'EMAIL_EXISTS', 'Email đã được sử dụng.'); throw error; }
     },
     async login(kind: Principal, emailInput: unknown, password: unknown, previousToken?: string) {
@@ -83,6 +87,7 @@ export function createAuthService(db: Database) {
         const account = (await tx.query<Account>(`INSERT INTO customers(id,email,full_name,phone,password_hash)
           OUTPUT INSERTED.* VALUES (@arg1,@arg2,@arg3,'','!social-only')`, [id, email, identity.name])).rows[0]!;
         await tx.query('INSERT INTO customer_social_identities(provider,subject,customer_id) VALUES (@arg1,@arg2,@arg3)', [provider, identity.subject, id]);
+        await enqueueMail(tx, `welcome:${id}`, email, 'welcome', { name: identity.name });
         return issueSession(tx, 'customer', account, previousToken);
       });
     },
@@ -100,6 +105,7 @@ export function createAuthService(db: Database) {
         if (!latest || !session || latest.password_hash !== account.password_hash || (kind === 'admin' && !latest.active)) throw unauthorized();
         await tx.query(`UPDATE ${table(kind)} SET password_hash=@arg1,credential_version=credential_version+1 WHERE id=@arg2`, [hash,account.id]);
         await tx.query(`UPDATE sessions SET revoked_at=SYSUTCDATETIME() WHERE ${column(kind)}=@arg1 AND revoked_at IS NULL`, [account.id]);
+        await enqueueMail(tx, `password_changed:${kind}:${account.id}:${account.credential_version+1}`, account.email, 'password_changed', { principal: kind });
       });
     },
   };

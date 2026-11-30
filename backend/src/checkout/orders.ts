@@ -1,3 +1,5 @@
+import { enqueueOrderMail } from '../email/outbox.ts';
+import { deliverableEmail } from '../email/config.ts';
 import {disabledPayments,walletEnabled,type PaymentConfig} from '../payments/config.ts';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
@@ -71,7 +73,9 @@ export function createOrderService(db: Database, payments:PaymentConfig=disabled
         if (!owner) throw new ApiError(401, 'UNAUTHENTICATED', 'Vui lòng đăng nhập để đặt hàng.');
         const account = (await tx.query<{ email: string }>('SELECT email FROM customers WHERE id=@arg1', [owner])).rows[0];
         if (!account) throw new ApiError(401, 'UNAUTHENTICATED', 'Tài khoản không còn tồn tại.');
-        input.customer.email = account.email.toLowerCase();
+        if (account.email.endsWith('@zalo.aura.invalid')) {
+          if (!deliverableEmail(input.customer.email)) throw fail('Vui lòng nhập email nhận xác nhận đơn hàng và phiếu thanh toán.');
+        } else input.customer.email = account.email.toLowerCase();
         const scope = owner ? `customer:${owner}` : `guest:${hash(input.receiptToken)}`;
         const { receiptToken, requestId, ...content } = input;
         const fingerprint = hash(JSON.stringify(content));
@@ -108,6 +112,7 @@ export function createOrderService(db: Database, payments:PaymentConfig=disabled
         await tx.query(`INSERT INTO order_events(id,order_id,actor_type,customer_id,actor_name,kind,from_state,to_state,note)
           VALUES (@arg1,@arg2,@arg3,@arg4,@arg5,'status','','PENDING',@arg6)`, [randomUUID(), id, owner ? 'customer' : 'system', owner, owner ? input.customer.fullName : 'Guest checkout',input.paymentMethod==='cod'?'Tạo đơn COD':'Tạo đơn thanh toán '+input.paymentMethod+' (sandbox)']);
         await tx.query(`INSERT INTO idempotency_requests(scope,request_id,fingerprint,order_id,expires_at) VALUES (@arg1,@arg2,@arg3,@arg4,DATEADD(day,30,SYSUTCDATETIME()))`, [scope, requestId, fingerprint, id]);
+        await enqueueOrderMail(tx, id, 'order_received');
         return { replayed: false, order: await readOrder(tx, id) };
       });
     },

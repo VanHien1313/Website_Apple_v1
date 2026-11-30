@@ -1,3 +1,4 @@
+import { enqueueOrderMail } from '../email/outbox.ts';
 import { completeReceivedOrder } from './receipt.ts';
 import { queryChoice, datedSorts } from '../list-query.ts';
 import { requireAdmin } from '../auth/admin-access.ts';
@@ -113,6 +114,8 @@ export function orderManagement(db: Database) {
           VALUES (@arg1,@arg2,@arg3,@arg4,@arg5,@arg6,@arg7,@arg8,@arg9,@arg10)`,
         [randomUUID(), id, who.kind, admin ? null : who.id, admin ? who.id : null, who.name, kind as string, kind === 'status' ? order.status : order.payment_status, target, note.trim()]);
         await completeReceivedOrder(tx,id);
+        if (admin && kind === 'status' && target === 'PROCESSING') await enqueueOrderMail(tx,id,'order_confirmed');
+        if (admin && kind === 'payment' && target === 'PAID') await enqueueOrderMail(tx,id,'payment_receipt');
         return details(tx, await ownedState(tx, id, who), admin);
       });
     },

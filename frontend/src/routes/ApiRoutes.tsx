@@ -4,6 +4,7 @@ import { storeNavigation } from '../components/layout/navigation';
 import { Layout } from '../components/layout/Layout';
 import { AsyncState } from '../components/common/AsyncState';
 
+const PasswordReset = lazy(() => import('../pages/ApiPasswordResetPage'));
 const Account = lazy(() => import('../pages/ApiAccountPage'));
 const AdminHome = lazy(() => import('../pages/ApiAdminHome'));
 const CustomerLayout = lazy(() => import('../pages/ApiCustomerLayout'));
@@ -31,6 +32,7 @@ const Product = lazy(() => import('../pages/ProductDetailPage').then((module) =>
 function LegacyProductLink() { const { id } = useParams(); return <Navigate to={`/admin/products/${encodeURIComponent(id ?? '')}`} replace />; }
 export function AppRoutes() {
   return <Routes>
+    {['/admin/forgot-password','/admin/reset-password'].map(path => <Route key={path} path={path} element={<Suspense fallback={<AsyncState />}><PasswordReset /></Suspense>} />) }
     <Route path="/admin/login" element={<Suspense fallback={<AsyncState />}><Account /></Suspense>} />
     <Route element={<Suspense fallback={<AsyncState />}><AdminLayout /></Suspense>}>
     <Route path="/admin" element={<AdminHome />} />
@@ -53,6 +55,7 @@ export function AppRoutes() {
     <Route path="/" element={<Layout />}>
       <Route index element={<Home />} />
       {['login', 'register'].map((path) => <Route key={path} path={path} element={<Account />} />)}
+      {['forgot-password','reset-password'].map(path => <Route key={path} path={path} element={<PasswordReset />} />)}
       <Route path="account" element={<CustomerLayout />}>
         <Route index element={<CustomerProfile />} />
         <Route path="security" element={<CustomerSecurity />} />

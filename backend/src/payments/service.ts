@@ -1,3 +1,4 @@
+import { enqueueOrderMail } from '../email/outbox.ts';
 import {randomUUID} from 'node:crypto';
 import {Router, text as textBody} from 'express';
 import QRCode from 'qrcode';
@@ -28,6 +29,7 @@ export function walletService(db:Database,config:PaymentConfig,client:GatewayCli
    await tx.query("UPDATE wallet_attempts SET state=@arg1,checked_at=SYSUTCDATETIME() WHERE order_id=@arg2",[order.status==='CANCELLED'?'REVIEW':'PAID',row.order_id]);
    await tx.query(`INSERT INTO order_events(id,order_id,actor_type,actor_name,kind,from_state,to_state,note) VALUES (@arg1,@arg2,'system',N'Cổng thanh toán','payment','PENDING','PAID',@arg3)`,[randomUUID(),row.order_id,`Sandbox ${provider}: đã xác minh giao dịch ${result.transactionId} qua ${source==='callback'?'callback':'truy vấn tự động'}.`+(order.status==='CANCELLED'?' Tiền đến sau khi đơn đã hủy: cần đối soát/hoàn tiền, không giao hàng.':'')]);
    await completeReceivedOrder(tx,row.order_id);
+   await enqueueOrderMail(tx,row.order_id,'payment_receipt');
   });
  }
  async function view(id:string,token?:string){const order=await owned(id,token);const row=(await db.query<Attempt>('SELECT * FROM wallet_attempts WHERE order_id=@arg1',[id])).rows[0];

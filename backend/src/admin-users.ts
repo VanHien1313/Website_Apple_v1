@@ -1,3 +1,4 @@
+import { enqueueMail } from './email/outbox.ts';
 import { queryChoice, namedSorts } from './list-query.ts';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
@@ -40,7 +41,9 @@ export function adminManagement(db: Database) {
         if (old.revision !== String(value.revision).toUpperCase()) throw new ApiError(409, 'STALE_ACCOUNT', 'Tài khoản đã thay đổi. Hãy tải lại danh sách.');
         await tx.query('UPDATE admin_users SET password_hash=@arg1,credential_version=credential_version+1 WHERE id=@arg2', [hash, id]);
         await tx.query('UPDATE sessions SET revoked_at=SYSUTCDATETIME() WHERE admin_id=@arg1 AND revoked_at IS NULL', [id]);
-        return (await tx.query<Admin>(`SELECT ${fields} FROM admin_users WHERE id=@arg1`, [id])).rows[0]!;
+        const updated = (await tx.query<Admin>(`SELECT ${fields} FROM admin_users WHERE id=@arg1`, [id])).rows[0]!;
+        await enqueueMail(tx, `admin-password-reset:${id}:${updated.revision}`, updated.email, 'password_changed', { principal: 'admin' });
+        return updated;
       });
     },
     async list(token: string | undefined, query: Record<string, unknown>) {

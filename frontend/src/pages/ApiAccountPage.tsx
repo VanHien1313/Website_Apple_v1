@@ -93,7 +93,7 @@ export default function ApiAccountPage() {
       if (registering) {
         if (value('password') !== value('confirm')) throw new Error('Mật khẩu xác nhận chưa khớp.');
         await request('/auth/register', { method: 'POST', body: { fullName: value('fullName'), phone: value('phone'), email: value('email'), password: value('password'), shippingAddress: { address: value('address'), province: value('province'), ward: value('ward') } } });
-        form.reset(); setNotice('Đã tạo tài khoản. Bạn có thể đăng nhập.'); navigate(`/login${nextQuery}`, { replace: true });
+        form.reset(); setNotice('Đã tạo tài khoản. Bạn có thể đăng nhập.'); navigate(`/login${nextQuery}${nextQuery ? '&' : '?'}registered=1`, { replace: true });
       } else if (signingIn) {
         await request(`${base}/login`, { method: 'POST', body: { email: value('email'), password: value('password') } });
         form.reset(); navigate(!admin && next ? next : accountPath, { replace: true });
@@ -143,6 +143,7 @@ export default function ApiAccountPage() {
       {!signingIn && admin && <Link to="/admin/customers" className="block rounded-xl border border-border p-5 font-semibold text-accent">Tra cứu khách hàng →</Link>}
       {!signingIn && admin && session.data?.role === 'owner' && <Link to="/admin/users" className="block rounded-xl border border-border p-5 font-semibold text-accent">Tài khoản quản trị →</Link>}
     {!signingIn && admin && <ApiImageUpload />}
+    {signingIn && params.get('registered') === '1' && <p role="status" className="text-sm text-success">Đã tạo tài khoản. Bạn có thể đăng nhập.</p>}
     <form id={!signingIn ? 'security' : undefined} key={location.pathname} onSubmit={submit} className="ui-panel scroll-mt-40 space-y-5 p-6 sm:p-8" aria-busy={busy}>
       {!signingIn && <h2 className="text-xl font-bold">Đổi mật khẩu</h2>}
       <fieldset disabled={busy} className="space-y-5">
@@ -152,6 +153,7 @@ export default function ApiAccountPage() {
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'Đang xử lý…' : registering ? 'Tạo tài khoản' : signingIn ? 'Đăng nhập' : 'Lưu mật khẩu mới'}</Button>
       </fieldset>
     </form>
+    {signingIn && !registering && <Link to={admin ? '/admin/forgot-password' : '/forgot-password'} className="block text-right text-sm font-semibold text-accent">Quên mật khẩu?</Link>}
     {signingIn && !admin && !registering && <SocialLogin next={next} />}
     {signingIn && !admin && <Link to={`${registering ? '/login' : '/register'}${nextQuery}`} className="block text-center text-sm font-semibold text-accent">{registering ? 'Đã có tài khoản? Đăng nhập' : 'Chưa có tài khoản? Đăng ký'}</Link>}
   </div></section>;

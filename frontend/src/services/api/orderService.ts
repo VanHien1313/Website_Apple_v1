@@ -1,7 +1,7 @@
 import { request } from './http';
 
 export interface OrderRequest {
-  requestId: string; receiptToken: string;
+  requestId: string; receiptToken: string; accountId?: string;
   items: { skuId: string; quantity: number }[];
   shippingMethod: 'standard' | 'express'; paymentMethod: 'cod'|'momo'|'zalopay';
   expectedTotal: number; expectedPrices: { skuId: string; price: number }[];

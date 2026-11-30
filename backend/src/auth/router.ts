@@ -1,10 +1,12 @@
+import { passwordResetService } from './password-reset.ts';
+import { disabledMail, type MailConfig } from '../email/config.ts';
 import { randomBytes } from 'node:crypto';
 import { authorizationUrl, exchangeIdentity, socialProviders, type SocialConfig } from './social-provider.ts';
 import { Router, type Response } from 'express';
 import type { Database } from '../db/database.ts';
 import { ApiError, createAuthService, type Principal } from './service.ts';
 
-export interface AuthOptions { origin: string; secure: boolean; social?: SocialConfig }
+export interface AuthOptions { origin: string; secure: boolean; social?: SocialConfig; mail?: MailConfig }
 export function authRouter(db: Database, kind: Principal, options: AuthOptions) {
   const router = Router(), service = createAuthService(db);
   const cookieName = `${options.secure ? '__Host-' : ''}aura_${kind}`;
@@ -84,6 +86,15 @@ export function authRouter(db: Database, kind: Principal, options: AuthOptions) 
       });
     }
   }
+  const reset = passwordResetService(db, options.mail ?? disabledMail);
+  router.post('/forgot-password', async (req, res) => {
+    await reset.request(kind, req.body?.email);
+    res.status(202).json({ message: 'Nếu email thuộc tài khoản dùng mật khẩu, bạn sẽ nhận được liên kết đặt lại mật khẩu. Với Google/Zalo, hãy đăng nhập bằng nhà cung cấp tương ứng.' });
+  });
+  router.post('/reset-password', async (req, res) => {
+    await reset.reset(kind, req.body?.token, req.body?.newPassword);
+    res.clearCookie(cookieName, cookie); res.status(204).end();
+  });
   if (kind === 'customer') router.post('/register', async (req, res) => { res.status(201).json(await service.register(req.body ?? {})); });
   router.post('/login', async (req, res) => {
     const result = await service.login(kind, req.body?.email, req.body?.password, token(req.headers.cookie));

@@ -2,7 +2,7 @@
 
 Dự án đồ án môn học gồm cửa hàng Apple, tài khoản khách hàng, đặt hàng, thanh toán thử nghiệm và quản trị. Công nghệ: React 19, TypeScript, Vite, Tailwind CSS, Express, SQL Server 2022 và Docker.
 
-**Cập nhật: 27/11/2026.** Nhánh đang phát triển: `feat/google-zalo-login-wallet-qr`.
+**Cập nhật: 01/12/2026.** Nhánh đang phát triển: `feat/google-zalo-login-wallet-qr`.
 
 ## Trạng thái hiện tại
 
@@ -14,6 +14,7 @@ Dự án đồ án môn học gồm cửa hàng Apple, tài khoản khách hàng
 | Database chính | `AuraStoreTeam` trong SQL Server Docker trên Azure, giữ dữ liệu sau chuyển hosting |
 | Đăng nhập khách hàng | Email/mật khẩu, Google và Zalo; OAuth cần cấu hình khóa backend |
 | Thanh toán trên giao diện | COD và ZaloPay / QR sandbox; đã bỏ lựa chọn MoMo |
+| Email giao dịch | Đã bật Gmail SMTP qua TLS trên Azure; khóa gửi thư chỉ lưu ở backend |
 
 **Website đã chạy độc lập với Mac/ngrok.** Frontend ở Netlify; backend, SQL Server và HTTPS proxy ở Azure. Đã kiểm tra qua link công khai khi backend Mac tắt. Các thao tác quản trị/đặt hàng trên website hiện ghi vào database Azure; bản local cũ không tự đồng bộ.
 
@@ -40,6 +41,19 @@ Repository không chứa database `AuraStoreTeam`, tài khoản/mật khẩu đ�
 - Worker đối soát chạy mỗi 30 giây; trang phiên thanh toán tự đọc trạng thái mỗi 10 giây. Thời gian thực tế phụ thuộc phản hồi của cổng.
 - Đã bỏ MoMo khỏi lựa chọn checkout. Mã tích hợp MoMo cũ vẫn còn trong backend để tương thích; không xóa lịch sử đơn.
 - Chỉ hỗ trợ `PAYMENT_MODE=off` hoặc `sandbox`, chưa triển khai thanh toán production. Sandbox dùng ứng dụng/số dư thử nghiệm; giao dịch có thể bị hạn mức tài khoản thử chặn. Kiểm thử tự động dùng gateway giả, không thay thế nghiệm thu merchant của nhà cung cấp.
+
+### Email giao dịch
+
+- Thư chào mừng khi đăng ký bằng email/mật khẩu hoặc lần đầu đăng nhập Google có email thật. Đây là thông báo tạo tài khoản, chưa phải bước bắt buộc xác minh email trước đăng nhập.
+- Quên mật khẩu tại `/forgot-password` (quản trị: `/admin/forgot-password`): liên kết dùng một lần, hết hạn sau 30 phút; đặt lại mật khẩu thu hồi mọi phiên cũ. Tài khoản Google/Zalo tiếp tục dùng nhà cung cấp ban đầu.
+- Thông báo khi đổi/đặt lại mật khẩu, kể cả khi owner đặt lại mật khẩu của quản trị viên khác; thư không chứa mật khẩu.
+- Email khi nhận đơn và khi quản trị xác nhận xử lý đơn; phiếu thanh toán có bảng sản phẩm, tổng tiền và bản HTML đính kèm sau khi backend ghi nhận thanh toán.
+- Bill ZaloPay sandbox ghi rõ giao dịch thử nghiệm; COD chỉ gửi bill sau khi quản trị ghi nhận đã thu tiền.
+- Email được lưu trong hàng đợi SQL cùng giao dịch nghiệp vụ, gửi lại có giới hạn khi SMTP lỗi. Callback/yêu cầu đặt đơn lặp không tạo thêm email cùng sự kiện.
+- Bản hosting hiện đã bật gửi thư. Bản clone mặc định `MAIL_ENABLED=false`, cần cấu hình SMTP riêng trước khi sử dụng email. Email nội bộ Zalo/`owner@aura.local` không nhận thư; khách Zalo nhập email thật khi checkout.
+- Bill có khoản giảm giá hiển thị tiền hàng trước giảm, số tiền giảm, phí giao hàng và tổng thanh toán. Đây là phiếu thanh toán của đồ án, không phải hóa đơn GTGT.
+
+Xem [cấu hình, kiểm thử và vận hành email](docs/TRANSACTIONAL_EMAIL.md).
 
 ### Quản trị
 
@@ -201,7 +215,27 @@ Với bản Netlify hiện tại, đăng ký các URL:
 
 `APP_ORIGIN` và `PAYMENT_PUBLIC_ORIGIN` phải là origin HTTPS công khai phù hợp; callback phải đến được backend qua proxy. Nếu đổi tên miền, cập nhật biến backend, callback trên nhà cung cấp và xác minh tên miền Zalo tương ứng. Meta/file xác minh Zalo hiện nằm trong `frontend/index.html` và `frontend/public/`; khi dùng ứng dụng/tên miền khác, dùng nội dung xác minh do Zalo cấp cho cấu hình đó.
 
-Google dùng email đã xác minh; Zalo dùng ID/tên và email nội bộ không nhận thư. Khách Zalo cần bổ sung thông tin giao hàng khi checkout. Xem [đăng nhập Google/Zalo](docs/SOCIAL_LOGIN.md), [thanh toán sandbox](docs/WALLET_PAYMENTS.md) và [file mẫu thanh toán](deploy/payment-sandbox.env.example). Các hướng dẫn MoMo trong tài liệu tích hợp là phần kỹ thuật còn lưu, không phải lựa chọn trên checkout hiện tại.
+Google dùng email đã xác minh; Zalo dùng ID/tên và email nội bộ không nhận thư. Khách Zalo cần bổ sung thông tin giao hàng và email thật nhận xác nhận/bill khi checkout. Xem [đăng nhập Google/Zalo](docs/SOCIAL_LOGIN.md), [thanh toán sandbox](docs/WALLET_PAYMENTS.md) và [file mẫu thanh toán](deploy/payment-sandbox.env.example). Các hướng dẫn MoMo trong tài liệu tích hợp là phần kỹ thuật còn lưu, không phải lựa chọn trên checkout hiện tại.
+
+## Cấu hình gửi email cho bản chạy riêng
+
+Ứng dụng vẫn chạy catalog, tài khoản mật khẩu và COD khi chưa có SMTP; chức năng quên mật khẩu qua email sẽ báo chưa sẵn sàng. Để bật email, cấu hình các biến **backend** theo [backend/.env.example](backend/.env.example):
+
+| Biến | Mục đích |
+| --- | --- |
+| `MAIL_ENABLED=true` | Bật worker gửi thư và khôi phục mật khẩu qua email |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | Gmail: `smtp.gmail.com`, `465`, `true`; cổng `587` dùng STARTTLS với `SMTP_SECURE=false` |
+| `SMTP_USER`, `MAIL_FROM` | Gmail gửi thư; dùng cùng địa chỉ cho hai biến khi dùng Gmail |
+| `SMTP_PASSWORD_FILE` | Tệp Mật khẩu ứng dụng Gmail, không dùng mật khẩu đăng nhập Gmail chính |
+| `MAIL_RESET_KEY_FILE` | Tệp khóa riêng gồm 64 ký tự hex, tạo từ 32 byte ngẫu nhiên; giữ nguyên qua các lần deploy |
+
+Backend Node đọc `backend/.env`; với Docker, thêm `env_file` và các secret mount trong override riêng dưới `deploy/secrets/`. Đường dẫn `_FILE` phải tồn tại **trong container**. Có thể dùng `SMTP_PASSWORD`/`MAIL_RESET_KEY` từ môi trường secret thay cho tệp, nhưng không đặt cả hai cách cho cùng một khóa. Không đưa khóa vào React, `VITE_*`, thư mục publish hoặc Git.
+
+Database mới được initializer áp dụng đầy đủ migration. Khi nâng cấp database đã có, sao lưu trước và chạy migration `013_transactional_email.sql` bằng tài khoản có quyền DDL; không seed/restore hay cấp DDL cho tài khoản runtime. Migration thêm hàng đợi email và token reset, không tự gửi lại thư/bill của tài khoản hoặc đơn cũ trước lần nâng cấp.
+
+Worker đọc hàng đợi mỗi 10 giây và thử gửi lại có giới hạn khi SMTP lỗi. Khóa sự kiện ngăn checkout/callback lặp tạo thêm bản ghi email; SMTP vẫn có khả năng giao thư trùng nếu tiến trình dừng sau khi nhà cung cấp nhận thư nhưng trước khi lưu trạng thái `SENT`.
+
+Hướng dẫn tạo Gmail, giữ khóa reset, theo dõi hàng đợi và thử gửi thư thật: [Email giao dịch](docs/TRANSACTIONAL_EMAIL.md).
 
 ## Build và cập nhật Netlify
 
@@ -254,7 +288,11 @@ npm --prefix backend ci --ignore-scripts
 npm run build:release
 ```
 
-Windows Authentication cần driver native/ODBC và thiết lập riêng; xem [backend](backend/README.md). Kết quả kiểm tra ngày 27/11/2026: **44/44 frontend**, **100/100 backend**, **3/3 catalog**, **10 deployment đạt / 1 bỏ qua**, backend build và kiểm tra ranh giới API/demo đạt. Đây là kết quả tại mốc cập nhật, không phải chứng nhận thanh toán production.
+Windows Authentication cần driver native/ODBC và thiết lập riêng; xem [backend](backend/README.md).
+
+Kết quả kiểm tra ngày **01/12/2026**: **44/44 frontend**, **113/113 backend** (gồm 13 bài kiểm thử email), backend typecheck và kiểm tra ranh giới API/demo đạt. Trong đợt triển khai email, Azure đã gửi thành công 8 thư kiểm thử qua Gmail, người vận hành xác nhận nhận thư; 29 kiểm tra API trên hosting và 5 đường dẫn SPA đạt. Migration thêm hai bảng email đã được sao lưu và đối chiếu toàn bộ nội dung 18 bảng cũ không thay đổi.
+
+Kiểm thử tự động dùng sender/gateway giả và database QA riêng; kiểm thử SMTP thật được thực hiện riêng với hộp thư được chỉ định. Bill ZaloPay trong đợt kiểm thử email dùng gateway mô phỏng, không phải giao dịch thanh toán thực tế hay chứng nhận merchant production.
 
 ## Đường dẫn và tài liệu
 
@@ -262,8 +300,8 @@ Windows Authentication cần driver native/ODBC và thiết lập riêng; xem [b
 | --- | --- |
 | Cửa hàng | `/`, `/search`, `/iphone`, `/ipad`, `/mac`, `/watch`, `/airpods`, `/product/:slug` |
 | Mua hàng | `/cart`, `/checkout`, `/order-confirmation/:id` |
-| Khách hàng | `/register`, `/login`, `/account`, `/account/security`, `/account/orders`, `/account/orders/:id` |
-| Quản trị | `/admin/login`, `/admin`, `/admin/products`, `/admin/categories`, `/admin/users`, `/admin/customers`, `/admin/orders`, `/admin/reports`, `/admin/security` |
+| Khách hàng | `/register`, `/login`, `/forgot-password`, `/reset-password`, `/account`, `/account/security`, `/account/orders`, `/account/orders/:id` |
+| Quản trị | `/admin/login`, `/admin/forgot-password`, `/admin/reset-password`, `/admin`, `/admin/products`, `/admin/categories`, `/admin/users`, `/admin/customers`, `/admin/orders`, `/admin/reports`, `/admin/security` |
 
 - `frontend/src`: giao diện, routes, API adapter, giỏ hàng và chế độ demo riêng.
 - `backend/src`, `backend/migrations`: Express, xác thực, catalog, đơn hàng, thanh toán và schema SQL Server.
@@ -272,5 +310,6 @@ Windows Authentication cần driver native/ODBC và thiết lập riêng; xem [b
 - [Docker chi tiết](docs/BACKEND_B5_DOCKER.md) · [backup/restore](docs/BACKEND_B5_RECOVERY.md) · [triển khai Linux](docs/STAGING_HOST_RUNBOOK.md).
 - [Bản demo SQL riêng cổng 4001](docs/LOCAL_DEMO.md) · [hướng dẫn test tay](docs/MANUAL_TEST_GUIDE.md).
 - [Báo cáo và slide đồ án](docs/submission/README.md).
+- [Email: SMTP, đặt lại mật khẩu, xác nhận đơn và bill](docs/TRANSACTIONAL_EMAIL.md).
 
 Các tài liệu theo giai đoạn trong `docs/`, `backend/README.md` và `frontend/README.md` còn giữ lịch sử triển khai; ưu tiên trạng thái và cách chạy trong README gốc này khi có khác biệt. Aura là dự án học tập, không phải website đại lý Apple được xác nhận. Giá/tồn kho mẫu và sandbox dùng cho thử nghiệm.

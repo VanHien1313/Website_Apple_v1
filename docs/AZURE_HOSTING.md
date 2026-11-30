@@ -1,6 +1,6 @@
 # Hosting Aura: Netlify + Azure
 
-Cập nhật 27/11/2026. Website đã chuyển backend và database khỏi Mac/ngrok.
+Cập nhật 01/12/2026. Website đã chuyển backend và database khỏi Mac/ngrok.
 
 ## Kiến trúc đang vận hành
 
@@ -11,7 +11,7 @@ Cập nhật 27/11/2026. Website đã chuyển backend và database khỏi Mac/n
 | Backend HTTPS | https://aura-store-vn-api-8c89.indonesiacentral.cloudapp.azure.com |
 | Máy chủ | Azure VM `aura-web-01`, resource group `aura-store-hosting`, Indonesia Central |
 | Cấu hình | Ubuntu 22.04 amd64, `Standard_B2als_v2`, 2 vCPU / 4 GB RAM, OS disk 32 GB Standard SSD |
-| Ứng dụng | Express trong Docker, image build từ commit `55a0973` |
+| Ứng dụng | Express trong Docker, image `aura-email-release:20261201` |
 | Database | SQL Server 2022 Docker, database `AuraStoreTeam`, volume bền vững trên máy chủ |
 | HTTPS | Caddy, chứng chỉ tự cấp/gia hạn qua ACME cho hostname backend |
 
@@ -91,3 +91,18 @@ Nguồn: [Azure for Students](https://learn.microsoft.com/en-us/azure/education-
 - Link Netlify public trả catalog/ảnh SQL, các deep link và đăng nhập owner thành công trong khi backend Mac tắt.
 - Google/Zalo API bắt đầu OAuth trả đúng callback Netlify. Việc xác nhận trên tài khoản/điện thoại vẫn do người dùng thực hiện khi đăng nhập.
 - Từ Azure đã tạo và query được một phiên ZaloPay sandbox 10.000 VND chưa thanh toán. Probe không tạo đơn trong AuraStoreTeam và không thu tiền. Chưa xác nhận thanh toán thành công hoặc callback thật của nhà cung cấp trong lần chuyển hosting này.
+
+
+## Cập nhật email giao dịch — 01/12/2026
+
+Frontend và backend đã được cập nhật trên cùng domain Aura. Backend bật Gmail SMTP qua TLS; mật khẩu ứng dụng và khóa reset riêng đặt trong `/srv/aura/secrets/`, không nằm trong Git hoặc frontend Netlify. `MAIL_RESET_KEY` phải giữ nguyên qua các lần deploy để liên kết reset đang còn hạn tiếp tục hợp lệ.
+
+- Migration `013_transactional_email.sql` thêm `email_outbox` và `password_resets`.
+- Đã backup COPY_ONLY/CHECKSUM và RESTORE VERIFYONLY trước migration; SHA-256 toàn bộ nội dung 18 bảng cũ không đổi sau migration (48 sản phẩm, 133 SKU, 20 đơn hàng tại thời điểm cập nhật).
+- Quyền runtime đọc/ghi hai bảng mới đã kiểm tra bằng transaction rollback; tài khoản runtime không được cấp quyền DDL.
+- Đã gửi 8 thư kiểm thử từ Azure qua Gmail trên database QA riêng: chào mừng, reset, thông báo đổi mật khẩu, nhận/xác nhận đơn, bill COD và bill sandbox. Người vận hành xác nhận nhận được email. Database QA đã dọn.
+- Luồng thanh toán trong đợt kiểm thử email dùng gateway giả trên database QA; không thu tiền và không phải nghiệm thu thanh toán ZaloPay thực tế.
+- Đã kiểm tra 29 mục trên website production, 5 đường dẫn SPA và SHA-256 bundle frontend mới. Google/Zalo/ZaloPay tiếp tục dùng callback Netlify hiện có.
+- Tài khoản `owner@aura.local` được giữ nguyên; địa chỉ `.local` không có hộp thư nhận. Khôi phục qua email chỉ áp dụng tài khoản mật khẩu dùng email thật. Google/Zalo-only tiếp tục dùng nhà cung cấp gốc.
+
+Xem [cấu hình và vận hành email](TRANSACTIONAL_EMAIL.md). Email đăng ký là thư chào mừng, chưa phải yêu cầu xác minh email trước đăng nhập. Không tự gửi bill cho các đơn cũ trước lần triển khai này.
